@@ -1,0 +1,37 @@
+# About this fork
+
+This is a fork of [PluralKit](https://github.com/PluralKit/PluralKit) that aims to make proxying feel faster. It follows
+upstream closely: every change is small and kept behind a setting where it changes behaviour, so upstream updates merge
+cleanly.
+
+## Changes from upstream
+
+| Change | Setting | Effect |
+|---|---|---|
+| Proxying uses the sender's roles from the message event instead of fetching the member from Discord again | none | One Discord API round trip less per proxied message (about 50–150 ms). Falls back to the old request, with a warning in the log, if the event has no member data. |
+| The wait before deleting the trigger message is configurable | `PluralKit__Bot__ProxyDeleteDelayMs` (default `1000`, as upstream) | The original message disappears sooner. Too low a value can leave a "ghost" copy of it in some Discord clients. |
+| Optional timing log for each proxy | `PluralKit__Bot__LogProxyTiming` (default `false`) | Logs how long each stage took. See below. |
+
+## Measuring proxy speed
+
+Set `PluralKit__Bot__LogProxyTiming=true`. Each proxied message then logs one line like:
+
+```
+Proxy timing, ms after the trigger was sent: received 45, proxied 260, trigger deleted 530 (bot processing 215)
+```
+
+All values are milliseconds after Discord created the trigger message:
+
+- **received**: when the bot started handling it. Includes Discord's delivery time and any clock difference between
+  Discord and the host, so keep the host's clock synced (NTP).
+- **proxied**: when Discord confirmed the webhook message.
+- **trigger deleted**: when Discord confirmed deleting the original (includes `ProxyDeleteDelayMs`). Empty if the delete
+  failed.
+- **bot processing**: proxied minus received, which is unaffected by clock differences.
+
+Messages proxied by editing in proxy tags are timed from when the message was first sent, so ignore those lines.
+
+Only durations are logged: never message content, message or user IDs, or member names.
+
+Without access to the logs, you can measure from Discord itself: enable Developer Mode, use "Copy Message ID" on the
+original and on the proxied message, and compute `(proxied_id >> 22) - (original_id >> 22)` milliseconds.

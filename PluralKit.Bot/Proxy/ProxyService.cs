@@ -19,8 +19,8 @@ namespace PluralKit.Bot;
 
 public class ProxyService
 {
-    private static readonly TimeSpan MessageDeletionDelay = TimeSpan.FromMilliseconds(1000);
     private readonly IDiscordCache _cache;
+    private readonly BotConfig _config;
     private readonly IDatabase _db;
     private readonly RedisService _redis;
     private readonly DispatchService _dispatch;
@@ -39,8 +39,10 @@ public class ProxyService
 
     public ProxyService(LogChannelService logChannel, ILogger logger, WebhookExecutorService webhookExecutor,
             DispatchService dispatch, IDatabase db, RedisService redis, ProxyMatcher matcher, IMetrics metrics, ModelRepository repo,
-                      NodaTime.IClock clock, IDiscordCache cache, DiscordApiClient rest, LastMessageCacheService lastMessage)
+                      NodaTime.IClock clock, IDiscordCache cache, DiscordApiClient rest, LastMessageCacheService lastMessage,
+                      BotConfig config)
     {
+        _config = config;
         _logChannel = logChannel;
         _webhookExecutor = webhookExecutor;
         _dispatch = dispatch;
@@ -59,6 +61,7 @@ public class ProxyService
     public async Task<bool> HandleIncomingMessage(MessageCreateEvent message, MessageContext ctx,
                                 Guild guild, Channel channel, bool allowAutoproxy, PermissionSet botPermissions, string prefix)
     {
+        var timing = _config.LogProxyTiming ? new ProxyTiming(_clock, message.Id) : null;
         var rootChannel = await _cache.GetRootChannel(message.GuildId!.Value, message.ChannelId);
 
         if (!ShouldProxy(channel, rootChannel, message, ctx, prefix))
@@ -116,7 +119,7 @@ public class ProxyService
         var allowEmbeds = senderPermissions.HasFlag(PermissionSet.EmbedLinks);
 
         // Everything's in order, we can execute the proxy!
-        await ExecuteProxy(message, ctx, autoproxySettings, match, allowEveryone, allowEmbeds);
+        await ExecuteProxy(message, ctx, autoproxySettings, match, allowEveryone, allowEmbeds, timing);
         return true;
     }
 
@@ -208,8 +211,8 @@ public class ProxyService
         return true;
     }
 
-    private async Task ExecuteProxy(Message trigger, MessageContext ctx, AutoproxySettings autoproxySettings,
-                                    ProxyMatch match, bool allowEveryone, bool allowEmbeds)
+    private async Task ExecuteProxy(MessageCreateEvent trigger, MessageContext ctx, AutoproxySettings autoproxySettings,
+                                    ProxyMatch match, bool allowEveryone, bool allowEmbeds, ProxyTiming? timing)
     {
         // Create reply embed
         var embeds = new List<Embed>();
@@ -235,7 +238,8 @@ public class ProxyService
         var rootChannel = await _cache.GetRootChannel(trigger.GuildId!.Value, trigger.ChannelId);
         var threadId = messageChannel.IsThread() ? messageChannel.Id : (ulong?)null;
         var guild = await _cache.GetGuild(trigger.GuildId.Value);
-        var guildMember = await _rest.GetGuildMember(trigger.GuildId!.Value, trigger.Author.Id);
+        // The message event already carries the sender's roles, so only ask Discord when it doesn't.
+        var guildMember = trigger.Member ?? await FetchSenderMember(trigger);
 
         //If the member is a text-to-speech member and the user can send text-to-speech messages in that channel, turn text-to-speech on
         var senderPermissions = PermissionExtensions.PermissionsFor(guild, messageChannel, trigger.Author.Id, guildMember);
@@ -275,7 +279,8 @@ public class ProxyService
                 Tts = tts,
                 Poll = trigger.Poll,
             });
-            await HandleProxyExecutedActions(ctx, autoproxySettings, trigger, proxyMessage, match);
+            timing?.MarkProxied();
+            await HandleProxyExecutedActions(ctx, autoproxySettings, trigger, proxyMessage, match, timing: timing);
         }
         catch (PKError)
         {
@@ -532,7 +537,7 @@ public class ProxyService
 
     private async Task HandleProxyExecutedActions(MessageContext ctx, AutoproxySettings autoproxySettings,
                                                   Message triggerMessage, Message proxyMessage, ProxyMatch match,
-                                                  bool deletePrevious = true)
+                                                  bool deletePrevious = true, ProxyTiming? timing = null)
     {
         var sentMessage = new PKMessage
         {
@@ -596,8 +601,8 @@ public class ProxyService
             if (!deletePrevious)
                 return;
 
-            // Wait a second or so before deleting the original message
-            await Task.Delay(MessageDeletionDelay);
+            // Wait a moment before deleting the original message, so clients don't keep a "ghost" copy of it
+            await Task.Delay(_config.ProxyDeleteDelay);
 
             // Wait until the message info is done saving in the database
             await saveMessageInDatabase;
@@ -605,6 +610,7 @@ public class ProxyService
             try
             {
                 await _rest.DeleteMessage(triggerMessage.ChannelId, triggerMessage.Id);
+                timing?.MarkTriggerDeleted();
             }
             catch (NotFoundException)
             {
@@ -617,16 +623,29 @@ public class ProxyService
         }
 
         // Run post-proxy actions (simultaneously; order doesn't matter)
-        await Task.WhenAll(
-            DeleteProxyTriggerMessage(),
-            saveMessageInDatabase,
-            SaveMessageInRedis(),
-            UpdateMemberForSentMessage(),
-            LogMessageToChannel(),
-            SaveLatchAutoproxy(),
-            DispatchWebhook(),
-            MaybeLogSwitch()
-        );
+        try
+        {
+            await Task.WhenAll(
+                DeleteProxyTriggerMessage(),
+                saveMessageInDatabase,
+                SaveMessageInRedis(),
+                UpdateMemberForSentMessage(),
+                LogMessageToChannel(),
+                SaveLatchAutoproxy(),
+                DispatchWebhook(),
+                MaybeLogSwitch()
+            );
+        }
+        finally
+        {
+            timing?.Log(_logger);
+        }
+    }
+
+    private async Task<GuildMemberPartial?> FetchSenderMember(MessageCreateEvent trigger)
+    {
+        _logger.Warning("Message event had no member data, fetching the sender's roles from Discord instead");
+        return await _rest.GetGuildMember(trigger.GuildId!.Value, trigger.Author.Id);
     }
 
     private async Task HandleTriggerAlreadyDeleted(Message proxyMessage)

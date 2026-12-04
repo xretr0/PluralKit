@@ -36,6 +36,22 @@ public class BotConfig
     public bool IsBetaBot { get; set; } = false!;
     public string BetaBotAPIUrl { get; set; }
 
+    // How long to wait after proxying before deleting the trigger message.
+    // Deleting too soon after the message was sent can leave a "ghost" copy in some Discord clients.
+    public int ProxyDeleteDelayMs { get; set; } = 1000;
+
+    // Log how long each proxy took (durations only, never message content or IDs).
+    public bool LogProxyTiming { get; set; } = false;
+
+    public TimeSpan ProxyDeleteDelay => TimeSpan.FromMilliseconds(ProxyDeleteDelayMs);
+
+    public void Validate()
+    {
+        if (ProxyDeleteDelayMs < 0)
+            throw new ArgumentOutOfRangeException(nameof(ProxyDeleteDelayMs), ProxyDeleteDelayMs,
+                "PluralKit__Bot__ProxyDeleteDelayMs must be 0 or more milliseconds.");
+    }
+
     public record ClusterSettings
     {
         // this is zero-indexed

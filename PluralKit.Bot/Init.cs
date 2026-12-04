@@ -49,6 +49,7 @@ public class Init
             });
 
             var config = services.Resolve<BotConfig>();
+            config.Validate();
             var coreConfig = services.Resolve<CoreConfig>();
 
             // initialize Redis
