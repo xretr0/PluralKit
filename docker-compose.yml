@@ -27,7 +27,7 @@ services:
       - "PluralKit__Bot__HttpListenerAddr=0.0.0.0"
       - "PluralKit__Bot__EventAwaiterTarget=http://bot:5002/events"
       - "PluralKit__Bot__DisableGateway=true"
-      - "PluralKit__Bot__ProxyDeleteDelayMs=${PROXY_DELETE_DELAY_MS:-1000}"
+      - "PluralKit__Bot__ProxyDeleteDelayMs=${PROXY_DELETE_DELAY_MS:-0}"
       - "PluralKit__Bot__LogProxyTiming=${LOG_PROXY_TIMING:-false}"
     restart: unless-stopped
     depends_on:

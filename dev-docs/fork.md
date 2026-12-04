@@ -13,8 +13,21 @@ changes into pull requests to PluralKit. See [CONTRIBUTING.md](../CONTRIBUTING.m
 | Change | Setting | Effect |
 |---|---|---|
 | Proxying uses the sender's roles from the message event instead of fetching the member from Discord again | none | One Discord API round trip less per proxied message (about 50–150 ms). Falls back to the old request, with a warning in the log, if the event has no member data. |
-| The wait before deleting the trigger message is configurable | `PluralKit__Bot__ProxyDeleteDelayMs` (default `1000`, as upstream) | The original message disappears sooner. Too low a value can leave a "ghost" copy of it in some Discord clients. |
+| The wait before deleting the trigger message is configurable | `PluralKit__Bot__ProxyDeleteDelayMs` (`1000` in code, as upstream; `0` in this fork's `docker-compose.yml`, set with `PROXY_DELETE_DELAY_MS` in `.env`) | The original message disappears about a second sooner. The delete still waits until the proxied message is saved. |
 | Optional timing log for each proxy | `PluralKit__Bot__LogProxyTiming` (default `false`) | Logs how long each stage took. See below. |
+
+## Choosing the delete delay
+
+Tested on 2026-12-04 with a self-hosted instance (times in ms after the trigger message was sent):
+
+- Discord delivered the message to the bot after 37–508 ms, and posting the webhook message took Discord another
+  200–600 ms (once 2.7 s). The bot's own work was 5–12 ms.
+- With a delay of `0`, the original was deleted 130–340 ms after the proxied message appeared: the database save plus
+  Discord's delete call.
+- Desktop rarely showed the original at all once the bot was warmed up. Phones often showed a brief flicker (original,
+  then proxy, then the original disappearing). The server-side timings were the same for both, so this is how the apps
+  draw events; a longer delay only keeps the original visible longer.
+- No "ghost" originals that stayed visible were seen at `0`.
 
 ## Measuring proxy speed
 
