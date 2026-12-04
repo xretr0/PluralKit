@@ -66,7 +66,7 @@ public class Misc
         if (stats == null)
         {
             var content = $"Stats unavailable (is scheduled_tasks service running?)\n\n**Quick info:**"
-                        + $"\nPluralKit [{BuildInfoService.Version}](<https://github.com/pluralkit/pluralkit/commit/{BuildInfoService.FullVersion}>)"
+                        + $"\nPluralKit (self-hosted fork) [{BuildInfoService.Version}](<{ForkInfo.CommitUrl(BuildInfoService.FullVersion)}>)"
                         // + (BuildInfoService.IsDev ? ", **development build**" : "")
                         + $"\nCurrently on shard {ctx.ShardId}, {shardsUp}/{shards.Count()} shards up,"
                         + $" API latency: {apiLatency.TotalMilliseconds:F0}ms";
@@ -95,7 +95,7 @@ public class Misc
         embed.Field(new("", Help.EmbedFooter(" | ")));
 
         var uptime = ((DateTimeOffset)process.StartTime).ToUnixTimeSeconds();
-        embed.Description($"### PluralKit [{BuildInfoService.Version}](https://github.com/pluralkit/pluralkit/commit/{BuildInfoService.FullVersion})\n" +
+        embed.Description($"### PluralKit (self-hosted fork) [{BuildInfoService.Version}]({ForkInfo.CommitUrl(BuildInfoService.FullVersion)})\n" +
                           $"Built on <t:{BuildInfoService.Timestamp}> (<t:{BuildInfoService.Timestamp}:R>)"
                         // + (BuildInfoService.IsDev ? ", **development build**" : "")
                         + $"\nLast restart: <t:{uptime}:R>");

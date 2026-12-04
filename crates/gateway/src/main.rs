@@ -239,8 +239,9 @@ async fn scheduled_task(redis: RedisPool, senders: Vec<(ShardId, MessageSender)>
         .await;
         info!("running per-minute scheduled tasks");
 
-        let status: Option<String> = match redis.get("pluralkit:botstatus").await {
-            Ok(val) => Some(val),
+        // fork: no custom status set is normal, so read a missing key as None instead of logging an error every minute
+        let status: Option<String> = match redis.get::<Option<String>, _>("pluralkit:botstatus").await {
+            Ok(val) => val,
             Err(error) => {
                 tracing::warn!(?error, "failed to fetch bot status from redis");
                 None

@@ -43,6 +43,9 @@ public class BotConfig
     // Log how long each proxy took (durations only, never message content or IDs).
     public bool LogProxyTiming { get; set; } = false;
 
+    // How people should reach whoever runs this bot, completing "For help, ...", e.g. "message @name on Discord".
+    public string? SupportContact { get; set; }
+
     public TimeSpan ProxyDeleteDelay => TimeSpan.FromMilliseconds(ProxyDeleteDelayMs);
 
     public void Validate()

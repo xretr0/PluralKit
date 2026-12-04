@@ -22,6 +22,10 @@ services:
       - "PluralKit__RedisAddr=redis"
       - "PluralKit__Bot__Token=${BOT_TOKEN}"
       - "PluralKit__Bot__ClientId=${CLIENT_ID}"
+      # this bot's own command prefix, so it doesn't answer commands meant for the official PluralKit
+      - "PluralKit__Bot__Prefixes__0=${BOT_PREFIX:-spp;}"
+      # how people reach you, completing "For help, ...", e.g. "message @name on Discord"
+      - "PluralKit__Bot__SupportContact=${SUPPORT_CONTACT:-}"
       - "PluralKit__Bot__AdminRole=${ADMIN_ROLE}"
       - "PluralKit__Bot__HttpCacheUrl=gateway:5000"
       - "PluralKit__Bot__HttpListenerAddr=0.0.0.0"
@@ -45,6 +49,7 @@ services:
       # keeps connection status, but not the Discord IDs in cache lookups and event requests
       - RUST_LOG=${GATEWAY_LOG_LEVEL:-info,gateway::api=warn,gateway::logger=warn}
       - pluralkit__discord__client_id=${CLIENT_ID}
+      - "pluralkit__discord__bot_prefix_for_gateway=${BOT_PREFIX:-spp;}"
       - pluralkit__discord__bot_token=${BOT_TOKEN}
       - pluralkit__discord__max_concurrency=1
       - pluralkit__discord__gateway_target=http://bot:5002/events

@@ -512,7 +512,7 @@ public class Admin
             throw new PKError("You must provide a message to send.");
 
         var content = ctx.RemainderOrNull(false).NormalizeLineEndSpacing();
-        var messageContent = $"## [Admin Message]\n\n{content}\n\nWe cannot read replies sent to this DM. If you wish to contact the staff team, please join the support server (<https://discord.gg/PczBt78>) or send us an email at <legal@pluralkit.me>.";
+        var messageContent = $"## [Admin Message]\n\n{content}\n\nWe cannot read replies sent to this DM. For questions, {ForkInfo.SupportContact}.";
 
         try
         {
