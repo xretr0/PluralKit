@@ -14,7 +14,10 @@ changes into pull requests to PluralKit. See [CONTRIBUTING.md](../CONTRIBUTING.m
 |---|---|---|
 | Proxying uses the sender's roles from the message event instead of fetching the member from Discord again | none | One Discord API round trip less per proxied message (about 50–150 ms). Falls back to the old request, with a warning in the log, if the event has no member data. |
 | The wait before deleting the trigger message is configurable | `PluralKit__Bot__ProxyDeleteDelayMs` (`1000` in code, as upstream; `0` in this fork's `docker-compose.yml`, set with `PROXY_DELETE_DELAY_MS` in `.env`) | The original message disappears about a second sooner. The delete still waits until the proxied message is saved. |
-| Optional timing log for each proxy | `PluralKit__Bot__LogProxyTiming` (default `false`) | Logs how long each stage took. See below. |
+| Optional timing log for each proxy | `PluralKit__Bot__LogProxyTiming` (default `false`; `LOG_PROXY_TIMING` in `.env`) | Logs how long each stage took. See below. |
+| Reply embeds use nicknames and avatars remembered from recent messages | none | Replies to anyone who spoke in the last 5 minutes need no Discord request (saves about 110 ms). Others are fetched once and remembered for 5 minutes, so a nickname change can take that long to show in reply embeds. |
+| Each channel's proxy webhook is kept in Redis for 24 hours | none | The first proxy in a channel after a restart skips the webhook lookup (about 350 ms). If the webhook was deleted, Discord's "Unknown Webhook" error clears it and a new one is found. |
+| Quieter logs by default | `LOG_LEVEL` (bot, default `Warning`) and `GATEWAY_LOG_LEVEL` (gateway) in `.env` | See [Logs and privacy](#logs-and-privacy). |
 
 ## Choosing the delete delay
 
@@ -29,9 +32,36 @@ Tested on 2026-12-04 with a self-hosted instance (times in ms after the trigger 
   draw events; a longer delay only keeps the original visible longer.
 - No "ghost" originals that stayed visible were seen at `0`.
 
+## Logs and privacy
+
+Upstream PluralKit logs at Debug level by default. At Information and below, its logs include member and group names,
+profile changes, linked Discord account IDs, switches (who was fronting when) and message and channel IDs. This fork's
+`docker-compose.yml` therefore defaults to:
+
+- **Bot: `Warning`.** Only problems are logged, plus the timing line when `LOG_PROXY_TIMING` is on. Error logs record
+  the exception, not the message that caused it.
+- **Gateway: `info,gateway::api=warn,gateway::logger=warn`.** Connection status stays visible; the request bodies and
+  paths that contain Discord IDs don't.
+
+To debug something, set `LOG_LEVEL=Debug` in `.env` (or for one run: `LOG_LEVEL=Debug docker compose up -d bot`) and
+switch it back afterwards. `docker compose logs` keeps a container's logs until the container is recreated.
+
+What the caches keep:
+
+- **Reply author cache:** server nicknames and avatar hashes of people who sent messages in the last 5 minutes, in the
+  bot's memory only. Never logged or written to disk; gone on restart.
+- **Webhook store:** each channel's proxy webhook ID and token, in Redis, for 24 hours. The token lets anyone holding it
+  post in that channel, so don't expose Redis outside the Docker network (the compose file doesn't publish its port).
+
+## Warm-up after a restart
+
+The first proxy after the bot starts is slower (about 0.5 s extra), because it runs everything for the first time:
+compiling code and opening the first database and Discord connections. From the second message on, timings are normal.
+
 ## Measuring proxy speed
 
-Set `PluralKit__Bot__LogProxyTiming=true`. Each proxied message then logs one line like:
+Set `LOG_PROXY_TIMING=true` in `.env` (`PluralKit__Bot__LogProxyTiming=true`). Each proxied message then logs one
+line like this, at Warning level so it shows with the default log level:
 
 ```
 Proxy timing, ms after the trigger was sent: received 45, proxied 260, trigger deleted 530 (bot processing 215)

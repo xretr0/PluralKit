@@ -156,6 +156,7 @@ public class BotModule: Module
         builder.RegisterType<CpuStatService>().AsSelf().SingleInstance();
         builder.RegisterType<PeriodicStatCollector>().AsSelf().SingleInstance();
         builder.RegisterType<LastMessageCacheService>().AsSelf().SingleInstance();
+        builder.RegisterType<ReplyAuthorCache>().AsSelf().SingleInstance();
         builder.RegisterType<LoggerCleanService>().AsSelf().SingleInstance();
         builder.RegisterType<ErrorMessageService>().AsSelf().SingleInstance();
         builder.RegisterType<CommandMessageService>().AsSelf().SingleInstance();

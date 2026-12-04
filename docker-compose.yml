@@ -29,6 +29,8 @@ services:
       - "PluralKit__Bot__DisableGateway=true"
       - "PluralKit__Bot__ProxyDeleteDelayMs=${PROXY_DELETE_DELAY_MS:-0}"
       - "PluralKit__Bot__LogProxyTiming=${LOG_PROXY_TIMING:-false}"
+      # Warning keeps member names, account IDs, switches and message IDs out of the logs
+      - "PluralKit__ConsoleLogLevel=${LOG_LEVEL:-Warning}"
     restart: unless-stopped
     depends_on:
       migrate:
@@ -40,7 +42,8 @@ services:
       dockerfile: ci/Dockerfile.rust
     command: ["/gateway"]
     environment:
-      - RUST_LOG=info
+      # keeps connection status, but not the Discord IDs in cache lookups and event requests
+      - RUST_LOG=${GATEWAY_LOG_LEVEL:-info,gateway::api=warn,gateway::logger=warn}
       - pluralkit__discord__client_id=${CLIENT_ID}
       - pluralkit__discord__bot_token=${BOT_TOKEN}
       - pluralkit__discord__max_concurrency=1

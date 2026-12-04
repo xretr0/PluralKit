@@ -8,6 +8,8 @@ namespace PluralKit.Bot;
 /// Records when each stage of one proxy finished, measured from when Discord created the trigger message.
 /// Only durations are logged: never message content, IDs or anything else about the user.
 /// "Received" includes Discord's delivery time and any clock difference between Discord and this host.
+/// Logged at Warning level so it still shows when the log level is kept at Warning to keep private data out of logs:
+/// it's only produced when LogProxyTiming is turned on.
 /// </summary>
 public class ProxyTiming
 {
@@ -32,7 +34,7 @@ public class ProxyTiming
     public void MarkTriggerDeleted() => TriggerDeleted = Elapsed();
 
     public void Log(ILogger logger) =>
-        logger.Information(
+        logger.Warning(
             "Proxy timing, ms after the trigger was sent: received {ReceivedMs}, proxied {ProxiedMs}, trigger deleted {TriggerDeletedMs} (bot processing {ProcessingMs})",
             ToMs(Received), ToMs(Proxied), ToMs(TriggerDeleted), ToMs(Proxied - Received));
 

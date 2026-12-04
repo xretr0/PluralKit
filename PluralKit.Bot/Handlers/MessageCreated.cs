@@ -29,13 +29,16 @@ public class MessageCreated: IEventHandler<MessageCreateEvent>
     private readonly ILifetimeScope _services;
     private readonly CommandTree _tree;
     private readonly PrivateChannelService _dmCache;
+    private readonly ReplyAuthorCache _replyAuthors;
 
     public MessageCreated(LastMessageCacheService lastMessageCache, LoggerCleanService loggerClean,
                           IMetrics metrics, ProxyService proxy,
                           CommandTree tree, ILifetimeScope services, IDatabase db, BotConfig config,
                           ModelRepository repo, IDiscordCache cache,
-                          Bot bot, Cluster cluster, DiscordApiClient rest, PrivateChannelService dmCache)
+                          Bot bot, Cluster cluster, DiscordApiClient rest, PrivateChannelService dmCache,
+                          ReplyAuthorCache replyAuthors)
     {
+        _replyAuthors = replyAuthors;
         _lastMessageCache = lastMessageCache;
         _loggerClean = loggerClean;
         _metrics = metrics;
@@ -86,6 +89,11 @@ public class MessageCreated: IEventHandler<MessageCreateEvent>
             await TryHandleLogClean(channel, evt);
             return;
         }
+
+        // Remember the sender's nickname and avatar, so replies to them need no extra Discord request
+        if (evt.GuildId != null && evt.Member != null)
+            _replyAuthors.Remember(evt.GuildId.Value, evt.Author.Id,
+                new ReplyAuthorCache.AuthorInfo(evt.Member.Nick, evt.Member.Avatar));
 
         // Try each handler until we find one that succeeds
         // only show exceptions to users if the checks above succeed

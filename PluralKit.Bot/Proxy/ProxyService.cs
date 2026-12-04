@@ -25,6 +25,7 @@ public class ProxyService
     private readonly RedisService _redis;
     private readonly DispatchService _dispatch;
     private readonly LastMessageCacheService _lastMessage;
+    private readonly ReplyAuthorCache _replyAuthors;
 
     private readonly LogChannelService _logChannel;
     private readonly ILogger _logger;
@@ -40,9 +41,10 @@ public class ProxyService
     public ProxyService(LogChannelService logChannel, ILogger logger, WebhookExecutorService webhookExecutor,
             DispatchService dispatch, IDatabase db, RedisService redis, ProxyMatcher matcher, IMetrics metrics, ModelRepository repo,
                       NodaTime.IClock clock, IDiscordCache cache, DiscordApiClient rest, LastMessageCacheService lastMessage,
-                      BotConfig config)
+                      BotConfig config, ReplyAuthorCache replyAuthors)
     {
         _config = config;
+        _replyAuthors = replyAuthors;
         _logChannel = logChannel;
         _webhookExecutor = webhookExecutor;
         _dispatch = dispatch;
@@ -382,18 +384,21 @@ public class ProxyService
         if (referenced.WebhookId != null)
             return (null, null);
 
-        try
+        var guildId = trigger.GuildId!.Value;
+        var info = await _replyAuthors.GetOrFetch(guildId, referenced.Author.Id, async () =>
         {
-            var member = await _rest.GetGuildMember(trigger.GuildId!.Value, referenced.Author.Id);
-            return (member?.Nick, member?.Avatar);
-        }
-        catch (ForbiddenException)
-        {
-            _logger.Warning(
-                "Failed to fetch member {UserId} in guild {GuildId} when getting reply nickname, falling back to username",
-                referenced.Author.Id, trigger.GuildId!.Value);
-            return (null, null);
-        }
+            try
+            {
+                var member = await _rest.GetGuildMember(guildId, referenced.Author.Id);
+                return new ReplyAuthorCache.AuthorInfo(member?.Nick, member?.Avatar);
+            }
+            catch (ForbiddenException)
+            {
+                _logger.Warning("No permission to fetch a replied-to member, falling back to their username");
+                return new ReplyAuthorCache.AuthorInfo(null, null);
+            }
+        });
+        return (info.Nickname, info.Avatar);
     }
 
     private Embed? MangleReproxyEmbed(Embed embed, ProxyMember member)
