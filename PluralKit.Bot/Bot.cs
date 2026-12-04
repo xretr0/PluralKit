@@ -5,6 +5,7 @@ using Autofac;
 using Myriad.Cache;
 using Myriad.Gateway;
 using Myriad.Rest;
+using Myriad.Rest.Exceptions;
 using Myriad.Types;
 
 using NodaTime;
@@ -232,6 +233,12 @@ public class Bot
             return;
 
         var shouldReport = exc.IsOurProblem();
+
+        // fork: these used to be dropped without a trace, so a message lost to a Discord hiccup left nothing in the logs
+        if (!shouldReport)
+            _logger.Warning("Gave up on a {EventType} because of a Discord-side error: {ErrorType} {StatusCode}",
+                typeof(T).Name, exc.GetType().Name, (exc as DiscordRequestException)?.StatusCode);
+
         if (shouldReport)
         {
             // only log exceptions if they're our problem

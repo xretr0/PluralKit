@@ -73,6 +73,7 @@ public class ProxyService
 
         if (IsDisableAutoproxy(message))
         {
+            _logger.Debug("Not proxied: the message turned autoproxy off");
             await _repo.UpdateAutoproxy(ctx.SystemId.Value, guild.Id, null, new()
             {
                 AutoproxyMode = AutoproxyMode.Off
@@ -83,6 +84,7 @@ public class ProxyService
         if (autoproxySettings.AutoproxyMode == AutoproxyMode.Latch && IsUnlatch(message))
         {
             // "unlatch"
+            _logger.Debug("Not proxied: the message unlatched autoproxy");
             await _repo.UpdateAutoproxy(ctx.SystemId.Value, guild.Id, null, new()
             {
                 AutoproxyMember = null
@@ -96,7 +98,12 @@ public class ProxyService
             members = (await _repo.GetProxyMembers(message.Author.Id, message.GuildId!.Value)).ToList();
 
         if (!_matcher.TryMatch(ctx, autoproxySettings, members, out var match, message.Content, prefix, message.Attachments.Length > 0,
-                allowAutoproxy, ctx.CaseSensitiveProxyTags)) return false;
+                allowAutoproxy, ctx.CaseSensitiveProxyTags))
+        {
+            _logger.Debug("Not proxied: no proxy tags matched and autoproxy ({AutoproxyMode}) didn't apply",
+                allowAutoproxy ? autoproxySettings.AutoproxyMode.ToString() : "not used for edits");
+            return false;
+        }
 
         var canProxy = await CanProxy(channel, rootChannel, message, ctx, prefix);
         if (canProxy != null)
@@ -104,12 +111,16 @@ public class ProxyService
             if (ctx.ProxyErrorMessageEnabled)
                 throw new PKError(canProxy);
 
+            _logger.Warning("Not proxied, and the user has proxy error messages off: {Reason}", canProxy);
             return false;
         }
 
         // Permission check after proxy match so we don't get spammed when not actually proxying
         if (!CheckBotPermissionsOrError(botPermissions, rootChannel.Id))
+        {
+            _logger.Debug("Not proxied: the bot can't send messages in this channel");
             return false;
+        }
 
         // this method throws, so no need to wrap it in an if statement
         CheckProxyNameBoundsOrError(match.Member.ProxyName(ctx));
@@ -284,10 +295,11 @@ public class ProxyService
             timing?.MarkProxied();
             await HandleProxyExecutedActions(ctx, autoproxySettings, trigger, proxyMessage, match, timing: timing);
         }
-        catch (PKError)
+        catch (PKError e)
         {
             if (ctx.ProxyErrorMessageEnabled)
                 throw;
+            _logger.Warning("Proxy failed, and the user has proxy error messages off: {Reason}", e.Message);
         }
     }
 

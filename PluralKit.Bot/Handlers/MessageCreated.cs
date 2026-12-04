@@ -11,6 +11,8 @@ using Myriad.Types;
 
 using PluralKit.Core;
 
+using Serilog;
+
 namespace PluralKit.Bot;
 
 public class MessageCreated: IEventHandler<MessageCreateEvent>
@@ -30,14 +32,16 @@ public class MessageCreated: IEventHandler<MessageCreateEvent>
     private readonly CommandTree _tree;
     private readonly PrivateChannelService _dmCache;
     private readonly ReplyAuthorCache _replyAuthors;
+    private readonly ILogger _logger;
 
     public MessageCreated(LastMessageCacheService lastMessageCache, LoggerCleanService loggerClean,
                           IMetrics metrics, ProxyService proxy,
                           CommandTree tree, ILifetimeScope services, IDatabase db, BotConfig config,
                           ModelRepository repo, IDiscordCache cache,
                           Bot bot, Cluster cluster, DiscordApiClient rest, PrivateChannelService dmCache,
-                          ReplyAuthorCache replyAuthors)
+                          ReplyAuthorCache replyAuthors, ILogger logger)
     {
+        _logger = logger.ForContext<MessageCreated>();
         _replyAuthors = replyAuthors;
         _lastMessageCache = lastMessageCache;
         _loggerClean = loggerClean;
@@ -66,10 +70,18 @@ public class MessageCreated: IEventHandler<MessageCreateEvent>
     {
         if (evt.Author.Id == _config.ClientId) return;
         if (evt.Type != Message.MessageType.Default && evt.Type != Message.MessageType.Reply) return;
-        if (IsDuplicateMessage(evt)) return;
+        if (IsDuplicateMessage(evt))
+        {
+            _logger.Debug("Ignored a duplicate message event");
+            return;
+        }
 
         var botPermissions = await _cache.BotPermissionsIn(evt.GuildId ?? 0, evt.ChannelId);
-        if (!botPermissions.HasFlag(PermissionSet.SendMessages)) return;
+        if (!botPermissions.HasFlag(PermissionSet.SendMessages))
+        {
+            _logger.Debug("Ignored a message in a channel where the bot can't send messages");
+            return;
+        }
 
         // spawn off saving the private channel into another thread
         // it is not a fatal error if this fails, and it shouldn't block message processing
@@ -187,7 +199,10 @@ public class MessageCreated: IEventHandler<MessageCreateEvent>
             ctx = await _repo.GetMessageContext(evt.Author.Id, evt.GuildId ?? default, rootChannel, channel.Id != rootChannel ? channel.Id : default);
 
         if (ctx.DenyBotUsage)
+        {
+            _logger.Debug("Not proxied: this account isn't allowed to use the bot");
             return false;
+        }
 
         try
         {
@@ -195,10 +210,14 @@ public class MessageCreated: IEventHandler<MessageCreateEvent>
         }
 
         // Catch any failed proxy checks so they get ignored in the global error handler
-        catch (ProxyService.ProxyChecksFailedException) { }
+        catch (ProxyService.ProxyChecksFailedException e)
+        {
+            _logger.Debug("Not proxied: {Reason}", e.Message);
+        }
 
         catch (PKError e)
         {
+            _logger.Debug("Not proxied, told the user: {Reason}", e.Message);
             // User-facing errors, print to the channel properly formatted
             if (botPermissions.HasFlag(PermissionSet.SendMessages))
                 await _rest.CreateMessage(evt.ChannelId,
