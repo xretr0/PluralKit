@@ -1,6 +1,8 @@
 # PluralKit
 PluralKit is a Discord bot meant for plural communities. It has features like message proxying through webhooks, switch tracking, system and member profiles, and more.
 
+> **This is a fork** of [PluralKit/PluralKit](https://github.com/PluralKit/PluralKit) focused on faster proxying, and it isn't run by the PluralKit team. See [dev-docs/fork.md](./dev-docs/fork.md) for what's different. Its changes were written with AI help and are never submitted to PluralKit, which doesn't accept AI-generated contributions; see [CONTRIBUTING.md](./CONTRIBUTING.md). The invite and support links below are for the official bot.
+
 **Do you just want to add PluralKit to your server? If so, you don't need any of this. Use the bot's invite link: https://discord.com/oauth2/authorize?client_id=466378653216014359&scope=bot%20applications.commands&permissions=536995904**
 
 PluralKit has a Discord server for support, feedback, and discussion: https://discord.gg/PczBt78 
