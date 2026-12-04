@@ -88,13 +88,14 @@ public class Help
 
     ///
 
-    private static string Description = "PluralKit is a bot designed for plural communities on Discord, and is open for anyone to use. It allows you to register systems, maintain system information, set up message proxying, log switches, and more.\n\n" +
-                "**System recovery:** in the case of your Discord account getting lost or deleted, the PluralKit staff can help you recover your system, **only if you save the system token from `{prefix}token`**. See [this FAQ entry](https://pluralkit.me/faq/#can-i-recover-my-system-if-i-lose-access-to-my-discord-account) for more details.\n\n" +
-                "If PluralKit is useful to you, please consider donating on [Patreon](https://patreon.com/pluralkit) or [Buy Me A Coffee](https://buymeacoffee.com/pluralkit).";
+    // fork: these point to whoever runs this bot instead of the PluralKit team, so they're built when used
+    private static string Description => "PluralKit is a bot designed for plural communities on Discord. It allows you to register systems, maintain system information, set up message proxying, log switches, and more.\n\n" +
+                $"{ForkInfo.NotOfficialNotice}\n\n" +
+                "**System recovery:** if you lose access to your Discord account, the person who runs this bot can help you recover your system, **only if you save the system token from `{prefix}token`**.";
 
-    private static string DescriptionOld = $"{Description}\n## Use the buttons below to see more info!";
+    private static string DescriptionOld => $"{Description}\n## Use the buttons below to see more info!";
 
-    public static string EmbedFooter(string linkSeparator) => $"-# PluralKit by @ske and contributors | Myriad design by @layl, icon by @ninjisy, banner by @fulmine{linkSeparator}GitHub: https://github.com/PluralKit/PluralKit/ | Website: https://pluralkit.me/";
+    public static string EmbedFooter(string linkSeparator) => $"-# A self-hosted fork of PluralKit | PluralKit by @ske and contributors | Myriad design by @layl, icon by @ninjisy, banner by @fulmine{linkSeparator}Source: {ForkInfo.SourceUrl} | PluralKit: https://pluralkit.me/";
 
     public static Embed helpEmbed = new()
     {
@@ -102,7 +103,7 @@ public class Help
         Color = DiscordUtils.Blue,
     };
 
-    private static Dictionary<string, Embed.Field[]> helpEmbedPages = new Dictionary<string, Embed.Field[]>
+    private static Dictionary<string, Embed.Field[]> helpEmbedPages => new Dictionary<string, Embed.Field[]>
     {
         {
             "basicinfo",
@@ -168,13 +169,13 @@ public class Help
                         "For a full list of commands, see [the command list](https://pluralkit.me/commands), or type `{prefix}commands`.",
                         "For a more in-depth explanation of message proxying, see [the documentation](https://pluralkit.me/guide#proxying).",
                         "If you're an existing user of Tupperbox, type `{prefix}import` and attach a Tupperbox export file (from `tul!export`) to import your data from there.",
-                        "We also have a [web dashboard](https://dash.pluralkit.me) to edit your system info online."
+                        $"Coming from the official PluralKit? See [the getting started guide for this bot]({ForkInfo.GuideUrl}) for moving your system over.",
                     })
                 ),
                 new
                 (
-                    "Support server",
-                    "We also have a Discord server for support, discussion, suggestions, announcements, etc: https://discord.gg/PczBt78"
+                    "Help with this bot",
+                    ForkInfo.NotOfficialNotice
                 ),
             }
         }
@@ -259,5 +260,5 @@ public class Help
 
     public Task Explain(Context ctx) => ctx.Reply(explanation);
 
-    public Task Dashboard(Context ctx) => ctx.Reply("The PluralKit dashboard is at <https://dash.pluralkit.me>");
+    public Task Dashboard(Context ctx) => ctx.Reply("This bot has no web dashboard, and the official PluralKit dashboard can't see its data. Use commands to edit your system instead.");
 }

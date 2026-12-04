@@ -41,7 +41,7 @@ public class Fun
                 .Color(0xE74C3C)
                 .Title("Internal error occurred")
                 .Description(
-                    "For support, please send the error code above in **#bug-reports-and-errors** on **[the support server *(click to join)*](https://discord.gg/PczBt78)** with a description of what you were doing at the time.")
+                    $"For support, {ForkInfo.SupportContact}, and include the error code above with a description of what you were doing at the time.")
                 .Footer(new Embed.EmbedFooter("50f3c7b439d111ecab2023a5431fffbd"))
                 .Timestamp(SystemClock.Instance.GetCurrentInstant().ToDateTimeOffset().ToString("O"))
                 .Build()

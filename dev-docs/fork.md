@@ -17,6 +17,8 @@ changes into pull requests to PluralKit. See [CONTRIBUTING.md](../CONTRIBUTING.m
 | Optional timing log for each proxy | `PluralKit__Bot__LogProxyTiming` (default `false`; `LOG_PROXY_TIMING` in `.env`) | Logs how long each stage took. See below. |
 | Reply embeds use nicknames and avatars remembered from recent messages | none | Replies to anyone who spoke in the last 5 minutes need no Discord request (saves about 110 ms). Others are fetched once and remembered for 5 minutes, so a nickname change can take that long to show in reply embeds. |
 | Each channel's proxy webhook is kept in Redis for 24 hours | none | The first proxy in a channel after a restart skips the webhook lookup (about 350 ms). If the webhook was deleted, Discord's "Unknown Webhook" error clears it and a new one is found. |
+| Its own command prefix | `BOT_PREFIX` in `.env` (default `spp;`) | Doesn't answer `pk;` commands meant for the official PluralKit. |
+| Help, errors and limits point to whoever runs the bot, not the PluralKit team | `SUPPORT_CONTACT` in `.env` (completes "For help, ...", e.g. `message @name on Discord`; default "ask the person who runs this bot") | Links to PluralKit's support server, Terms of Service, staff, dashboard and donation pages are replaced; the help footer links to this fork's source, as AGPL requires. See [fork-docs/](../fork-docs/) for the user-facing guide and privacy page. |
 | Quieter logs by default | `LOG_LEVEL` (bot, default `Warning`) and `GATEWAY_LOG_LEVEL` (gateway) in `.env` | See [Logs and privacy](#logs-and-privacy). |
 
 ## Choosing the delete delay

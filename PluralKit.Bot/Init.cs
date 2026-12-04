@@ -50,6 +50,7 @@ public class Init
 
             var config = services.Resolve<BotConfig>();
             config.Validate();
+            ForkInfo.Configure(config);
             var coreConfig = services.Resolve<CoreConfig>();
 
             // initialize Redis

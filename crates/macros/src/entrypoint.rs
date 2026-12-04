@@ -16,9 +16,9 @@ pub fn macro_impl(
 
     return quote! {
         fn main() {
-            let _sentry_guard = libpk::init_sentry();
+            let sentry_guard = libpk::init_sentry();
             libpk::init_logging(env!("CARGO_CRATE_NAME"));
-            tokio::runtime::Builder::new_multi_thread()
+            let failed = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()
                 .unwrap()
@@ -31,10 +31,17 @@ pub fn macro_impl(
 
                     let result: anyhow::Result<()> = async { #body }.await;
 
-                    if let Err(error) = result {
+                    if let Err(error) = &result {
                         tracing::error!(?error, "failed to run service");
                     };
+                    result.is_err()
                 });
+
+            // fork: exit non-zero on failure, so e.g. a failed migration stops docker compose from starting the bot
+            if failed {
+                drop(sentry_guard);
+                std::process::exit(1);
+            }
         }
     }
     .into();
