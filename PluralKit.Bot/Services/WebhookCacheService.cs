@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 
 using App.Metrics;
 
@@ -7,24 +8,35 @@ using Myriad.Rest;
 using Myriad.Rest.Types.Requests;
 using Myriad.Types;
 
+using PluralKit.Core;
+
 using Serilog;
+
+using StackExchange.Redis;
 
 namespace PluralKit.Bot;
 
 public class WebhookCacheService
 {
     public static readonly string WebhookName = "PluralKit Proxy Webhook";
+
+    // fork: how long a channel's webhook is kept in Redis. A webhook deleted sooner is caught by Discord's
+    // "Unknown Webhook" error, which clears it here too.
+    public static readonly TimeSpan StoredWebhookLifetime = TimeSpan.FromHours(24);
     private readonly IDiscordCache _cache;
     private readonly ILogger _logger;
     private readonly IMetrics _metrics;
     private readonly BotConfig _config;
+    private readonly RedisService _redis;
 
 
     private readonly DiscordApiClient _rest;
     private readonly ConcurrentDictionary<ulong, Lazy<Task<Webhook>>> _webhooks;
 
-    public WebhookCacheService(ILogger logger, IMetrics metrics, DiscordApiClient rest, IDiscordCache cache, BotConfig config)
+    public WebhookCacheService(ILogger logger, IMetrics metrics, DiscordApiClient rest, IDiscordCache cache, BotConfig config,
+                               RedisService redis)
     {
+        _redis = redis;
         _metrics = metrics;
         _rest = rest;
         _cache = cache;
@@ -76,6 +88,9 @@ public class WebhookCacheService
         _logger.Debug("Refreshing webhook for channel {Channel}", webhook.ChannelId);
 
         _webhooks.TryRemove(webhook.ChannelId, out _);
+        await TryForgetStoredWebhook(webhook.ChannelId);
+        if (channelId != webhook.ChannelId)
+            await TryForgetStoredWebhook(channelId);
         return await GetWebhook(channelId);
     }
 
@@ -84,13 +99,20 @@ public class WebhookCacheService
         _logger.Debug("Webhook for channel {Channel} not found in cache, trying to fetch", channelId);
         _metrics.Measure.Meter.Mark(BotMetrics.WebhookCacheMisses);
 
+        var stored = await TryLoadStoredWebhook(channelId);
+        if (stored != null)
+            return stored;
+
         _logger.Debug("Finding webhook for channel {Channel}", channelId);
         var webhooks = await FetchChannelWebhooks(channelId);
 
         // If the channel has a webhook created by PK, just return that one
         var ourWebhook = webhooks.FirstOrDefault(hook => IsWebhookMine(hook));
         if (ourWebhook != null)
+        {
+            await TryStoreWebhook(channelId, ourWebhook);
             return ourWebhook;
+        }
 
         // We don't have one, so we gotta create a new one
         // but first, make sure we haven't hit the webhook cap yet...
@@ -98,7 +120,51 @@ public class WebhookCacheService
             throw new PKError(
                 "This channel has the maximum amount of possible webhooks (15) already created. A server admin must delete one or more webhooks so PluralKit can create one for proxying.");
 
-        return await DoCreateWebhook(channelId);
+        var created = await DoCreateWebhook(channelId);
+        await TryStoreWebhook(channelId, created);
+        return created;
+    }
+
+    // fork: Redis only speeds up the first proxy in a channel after a restart, so any Redis trouble
+    // falls back to asking Discord instead of failing the proxy.
+    private async Task<Webhook?> TryLoadStoredWebhook(ulong channelId)
+    {
+        try
+        {
+            var data = await _redis.GetWebhook(channelId);
+            return data == null ? null : StoredWebhook.Parse(data, channelId);
+        }
+        catch (Exception e) when (e is RedisException or TimeoutException)
+        {
+            _logger.Warning("Couldn't read a stored webhook from Redis ({Error}), fetching it from Discord", e.GetType().Name);
+            return null;
+        }
+    }
+
+    private async Task TryStoreWebhook(ulong channelId, Webhook webhook)
+    {
+        if (webhook.Token == null)
+            return;
+        try
+        {
+            await _redis.SetWebhook(channelId, StoredWebhook.Serialize(webhook), StoredWebhookLifetime);
+        }
+        catch (Exception e) when (e is RedisException or TimeoutException)
+        {
+            _logger.Warning("Couldn't store a webhook in Redis ({Error})", e.GetType().Name);
+        }
+    }
+
+    private async Task TryForgetStoredWebhook(ulong channelId)
+    {
+        try
+        {
+            await _redis.DeleteWebhook(channelId);
+        }
+        catch (Exception e) when (e is RedisException or TimeoutException)
+        {
+            _logger.Warning("Couldn't remove a stored webhook from Redis ({Error})", e.GetType().Name);
+        }
     }
 
     private async Task<Webhook[]> FetchChannelWebhooks(ulong channelId)
@@ -131,4 +197,30 @@ public class WebhookCacheService
     }
 
     private bool IsWebhookMine(Webhook arg) => arg.User?.Id == _config.ClientId && arg.Name == WebhookName;
+
+    /// <summary>The parts of a webhook needed to proxy through it, as stored in Redis.</summary>
+    public record StoredWebhook(ulong Id, string Token, ulong ChannelId)
+    {
+        public static string Serialize(Webhook webhook) =>
+            JsonSerializer.Serialize(new StoredWebhook(webhook.Id, webhook.Token!, webhook.ChannelId));
+
+        /// <summary>Returns null for anything unreadable or stored for another channel, so it gets fetched again.</summary>
+        public static Webhook? Parse(string data, ulong channelId)
+        {
+            StoredWebhook? stored;
+            try
+            {
+                stored = JsonSerializer.Deserialize<StoredWebhook>(data);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+
+            if (stored == null || stored.Id == 0 || string.IsNullOrEmpty(stored.Token) || stored.ChannelId != channelId)
+                return null;
+
+            return new Webhook { Id = stored.Id, Token = stored.Token, ChannelId = stored.ChannelId, Name = WebhookName };
+        }
+    }
 }

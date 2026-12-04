@@ -30,6 +30,18 @@ public class RedisService
         => Connection.GetDatabase().UlongSetAsync(OriginalMidKey(original_mid), proxied_mid, expiry: TimeSpan.FromMinutes(30));
     public Task<ulong?> GetOriginalMid(ulong original_mid)
         => Connection.GetDatabase().UlongGetAsync(OriginalMidKey(original_mid));
+
+    // fork: the proxy webhook for each channel, so it survives restarts
+    private string WebhookKey(ulong channelId) => $"proxy_webhook:{channelId}";
+    public Task SetWebhook(ulong channelId, string webhook, TimeSpan expiry)
+        => Connection.GetDatabase().StringSetAsync(WebhookKey(channelId), webhook, expiry: expiry);
+    public async Task<string?> GetWebhook(ulong channelId)
+    {
+        var data = await Connection.GetDatabase().StringGetAsync(WebhookKey(channelId));
+        return data.IsNull ? null : data.ToString();
+    }
+    public Task DeleteWebhook(ulong channelId)
+        => Connection.GetDatabase().KeyDeleteAsync(WebhookKey(channelId));
 }
 
 public static class RedisExt
