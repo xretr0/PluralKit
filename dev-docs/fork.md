@@ -4,6 +4,10 @@ This is a fork of [PluralKit](https://github.com/PluralKit/PluralKit) that aims 
 upstream closely: every change is small and kept behind a setting where it changes behaviour, so upstream updates merge
 cleanly.
 
+**This fork's changes were written with the help of an AI model.** PluralKit doesn't accept AI-generated contributions,
+so this fork never submits its changes upstream: updates only flow from PluralKit into the fork. Please don't copy these
+changes into pull requests to PluralKit. See [CONTRIBUTING.md](../CONTRIBUTING.md#about-this-fork-and-ai-written-code).
+
 ## Changes from upstream
 
 | Change | Setting | Effect |
