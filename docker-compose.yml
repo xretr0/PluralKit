@@ -10,7 +10,9 @@ services:
       - pluralkit__db__data_db_uri=postgresql://postgres:postgres@db:5432/postgres
       - pluralkit__db__data_redis_addr=1
     command: ["/migrate"]
-    depends_on: ["db"]
+    depends_on:
+      db:
+        condition: service_healthy
 
   bot:
     build:
@@ -61,7 +63,8 @@ services:
       - pluralkit__discord__client_secret=1
       - pluralkit__runtime_config_key=gateway
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
     restart: unless-stopped
 
   db:
@@ -70,10 +73,20 @@ services:
       - "db_data:/var/lib/postgresql/data"
     environment:
       - "POSTGRES_PASSWORD=postgres"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
     restart: unless-stopped
 
   redis:
     image: redis:alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
     restart: unless-stopped
 
 volumes:
