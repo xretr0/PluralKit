@@ -20,6 +20,8 @@ changes into pull requests to PluralKit. See [CONTRIBUTING.md](../CONTRIBUTING.m
 | Its own command prefix | `BOT_PREFIX` in `.env` (default `spp;`) | Doesn't answer `pk;` commands meant for the official PluralKit. |
 | Help, errors and limits point to whoever runs the bot, not the PluralKit team | `SUPPORT_CONTACT` in `.env` (completes "For help, ...", e.g. `message @name on Discord`; default "ask the person who runs this bot") | Links to PluralKit's support server, Terms of Service, staff, dashboard and donation pages are replaced; the help footer links to this fork's source, as AGPL requires. See [fork-docs/](../fork-docs/) for the user-facing guide and privacy page. |
 | Quieter logs by default | `LOG_LEVEL` (bot, default `Warning`) and `GATEWAY_LOG_LEVEL` (gateway) in `.env` | See [Logs and privacy](#logs-and-privacy). |
+| Skipped messages and Discord-side errors are logged | none | Discord errors (5xx, rate limits) and proxy failures hidden by a user's "proxy error messages off" setting are logged at Warning instead of dropped; each reason a message isn't proxied is logged at Debug. |
+| The gateway retries its first Redis connection | none | Upstream never retries a failed first connection and then waits forever, so a gateway that started a moment before Redis at boot stayed offline. It now retries every second and exits after 60 s so Docker restarts it. `docker-compose.yml` also has health checks so Redis and Postgres are ready first. |
 
 ## Choosing the delete delay
 
